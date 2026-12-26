@@ -1,0 +1,12 @@
+[package]
+name = "rjar"
+version = "0.2.0"
+edition = "2024"
+description = "Rust を CPU 非依存の中間表現で配布し、実行する端末で機械語にする実験ツール"
+
+[dependencies]
+serde_json = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[profile.release]
+strip = true
