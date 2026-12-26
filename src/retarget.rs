@@ -339,7 +339,9 @@ pub fn retarget(ir: &str, arch: Arch) -> Res<String> {
                 }
             }
             let mut line = std::borrow::Cow::Borrowed(line);
-            if let Some(t) = comment_asm(&line) {
+            // 大域変数の行。中の文字列定数に命令そっくりの文章があっても触らない
+            let global = line.starts_with('@');
+            if let Some(t) = comment_asm(&line).filter(|_| !global) {
                 line = line.replacen(t, "", 1).into();
             }
             if line.starts_with("declare ") {
@@ -351,8 +353,8 @@ pub fn retarget(ir: &str, arch: Arch) -> Res<String> {
                     cx.bad.push(format!("long double を使う libc 関数 (x86_64): {name}"));
                 }
             }
-            let decl = line.starts_with("declare ") || line.starts_with("define ");
-            if decl && line.contains(", ...)") {
+            let decl = global || line.starts_with("declare ") || line.starts_with("define ");
+            if decl && !global && line.contains(", ...)") {
                 line = line.replacen(", ...)", if line.starts_with("declare ") { ", ptr)" } else { ", ptr %rjar.va)" }, 1).into();
             } else if !decl && line.contains("...) ") && (line.contains("call ") || line.contains("invoke ")) {
                 if let Some(l) = cx.variadic_call(&line, &mut out) {
@@ -377,7 +379,7 @@ pub fn retarget(ir: &str, arch: Arch) -> Res<String> {
                     let mut from = 0;
                     while let Some(p) = line[from..].find(v.as_str()).map(|p| p + from) {
                         let e = p + v.len();
-                        if line.as_bytes().get(e).is_some_and(|b| ident(*b)) {
+                        if line.as_bytes().get(e).is_some_and(|b| ident(*b)) || line[..p].matches('"').count() % 2 == 1 {
                             from = e;
                             continue;
                         }
@@ -386,7 +388,9 @@ pub fn retarget(ir: &str, arch: Arch) -> Res<String> {
                     }
                 }
             }
-            if line.contains('@') || line.contains("call ") || line.contains("invoke ") {
+            if global {
+                cx.rename(&line, &mut out);
+            } else if line.contains('@') || line.contains("call ") || line.contains("invoke ") {
                 cx.rename(&relax_extension(&line), &mut out);
             } else {
                 out += &line;
@@ -457,5 +461,13 @@ mod tests {
     #[test]
     fn unprototyped_call_becomes_plain() {
         assert_eq!(one("  %1 = call i32 (...) @f(i32 1)"), "  %1 = call i32 @f(i32 1)");
+    }
+
+    #[test]
+    fn text_in_constants_is_untouched() {
+        let ir = "declare i32 @foo(ptr, ...)\n@s = constant [9 x i8] c\"call void @llvm.va_start.p0(ptr %x) @foo( i32 (ptr, ...) @printf( asm \\22# x\\22\"\n@p = global ptr @foo";
+        let o = retarget(ir, Arch::X86_64).unwrap();
+        assert!(o.contains(ir.lines().nth(1).unwrap()), "{o}");
+        assert!(o.contains("@p = global ptr @__rjar_v_foo"), "{o}");
     }
 }

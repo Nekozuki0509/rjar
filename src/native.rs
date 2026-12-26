@@ -62,7 +62,7 @@ fn part(bc: &Path, t: &Target, dlopen: &AtomicBool) -> Res<PathBuf> {
     sh(llvm("llvm-dis").arg(bc).arg("-o").arg(&ll))?;
     fs::remove_file(bc)?;
     let ir = fs::read_to_string(&ll)?;
-    if ir.contains("@dlopen(") {
+    if ir.lines().any(|l| l.starts_with("declare ") && l.contains("@dlopen(")) {
         dlopen.store(true, Ordering::Relaxed);
     }
     let host = retarget::retarget(&ir, t.arch)?;

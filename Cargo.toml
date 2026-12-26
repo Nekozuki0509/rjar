@@ -1,6 +1,6 @@
 [package]
 name = "rjar"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 description = "Rust を CPU 非依存の中間表現で配布し、実行する端末で機械語にする実験ツール"
 

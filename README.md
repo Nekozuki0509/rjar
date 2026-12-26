@@ -1,4 +1,4 @@
-# rjar (実験版 0.2)
+# rjar (実験版 0.2.1)
 
 Rust のプログラムやライブラリを CPU 非依存の中間表現 (`.rjar`) にして配布し、動かす端末で機械語にする。
 
@@ -9,24 +9,59 @@ Rust のプログラムやライブラリを CPU 非依存の中間表現 (`.rja
 
 型検査・借用検査・単相化・主な最適化は開発機で終わる。端末に rustc / cargo / zig は要らない。
 
-## 準備
+## インストール
 
-開発機 (Rust 1.97.0、LLVM 22.1、zig 0.17.1 で確認):
+### 共通: LLVM 22
 
 ```sh
-rustup component add rust-src
-pip install ziglang                      # C のコンパイルと実行環境の作成に使う
-export RJAR_LLVM=/usr/lib/llvm-22/bin    # LLVM 22 のツールの場所
+sudo apt install llvm-22 lld-22
+```
+
+パッケージがなければ、LLVM 公式の apt リポジトリを追加してから、上のコマンドをもう一度実行する。
+
+```sh
+wget https://apt.llvm.org/llvm.sh
+sudo bash llvm.sh 22
+```
+
+`/usr/lib/llvm-22/bin` は自動で探す。別の場所に入れた場合だけ `RJAR_LLVM` で指定する。
+
+### 開発機 (Rust 1.97.0、LLVM 22.1、zig 0.17.1 で確認)
+
+```sh
+rustup toolchain install 1.97.0 --component rust-src
+export RUSTUP_TOOLCHAIN=1.97.0
+
+# zig: C のコンパイルと、実行機用の部品作りに使う
+sudo apt install python3-venv
+python3 -m venv ~/.local/share/ziglang-venv
+~/.local/share/ziglang-venv/bin/pip install ziglang==0.17.1
+mkdir -p ~/.local/bin
+ln -sf "$(~/.local/share/ziglang-venv/bin/python -c 'import ziglang,os;print(os.path.join(os.path.dirname(ziglang.__file__),"zig"))')" ~/.local/bin/zig
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
+
+git clone https://github.com/Nekozuki0509/rjar
+cd rjar
 cargo install --path .
 ```
 
-端末 (64bit Linux、x86_64 / aarch64): LLVM 22 のツール (`llc` `opt` `llvm-dis` `llvm-ar`) と、
-リンカ (`ld.lld` か GNU `ld`)。zig を入れない場合は、開発機で作った部品を一度だけ入れる。
+### 実行機 (64bit Linux、x86_64 / aarch64)
+
+Rust も zig も要らない。`rjar` 本体と部品ファイルを開発機で作って渡す。
 
 ```sh
-rjar runtime --target aarch64 -o rt.zip   # 開発機
-rjar runtime --install rt.zip             # 端末
+# 開発機 (rjar のディレクトリで)。x86_64 の実行機なら aarch64 を x86_64 に替える
+rjar build -p rjar
+rjar native --target aarch64 -o rjar-aarch64 rjar.rjar
+rjar runtime --target aarch64 -o rt.zip
+scp rjar-aarch64 rt.zip ユーザー名@実行機:
+
+# 実行機
+sudo install -m 755 rjar-aarch64 /usr/local/bin/rjar
+rjar runtime --install rt.zip
 ```
+
+`rt.zip` は `rjar` の版ごとに作り直す。
 
 ## プログラム
 
